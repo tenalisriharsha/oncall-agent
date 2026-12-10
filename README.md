@@ -366,7 +366,7 @@ the scripted policy alone rather than failing.
 pytest -q --cov=oncall_agent
 ```
 
-216 tests, 99% statement coverage, no network access or API key
+225 tests, 99% statement coverage, no network access or API key
 required — this is also what CI runs. The real Prometheus/kubectl
 clients, the optional Ollama provider, and the Slack approval gate are
 all tested by mocking the HTTP/subprocess boundary, so the suite never
