@@ -22,7 +22,7 @@ from .audit import AuditTrail
 from .config import Settings
 from .investigation import InvestigationError, run_investigation
 from .llm import get_provider
-from .llm.ollama import OllamaProviderError
+from .llm.ollama import OllamaConnectionError, OllamaProviderError
 from .models import Alert, ApprovalDecision, ApprovalStatus, Severity
 from .report import REPORT_FORMATS, export_report
 from .response import respond_to_incident
@@ -611,8 +611,10 @@ def simulate_compare(report_path: str | None, audit_log_path: str | None) -> Non
     """Compare the scripted policy against the optional Ollama provider.
 
     Always scores the scripted policy. Also scores the Ollama provider if
-    a local Ollama server is reachable at the configured URL; otherwise
-    prints a warning and compares against the scripted policy alone.
+    a local Ollama server is reachable at the configured URL and returns a
+    decision the provider can parse; otherwise prints a warning (noting
+    whether the server was unreachable or just returned an unparseable
+    decision) and compares against the scripted policy alone.
     """
     settings = Settings.from_env()
     scripted_runs = run_all_scenarios(provider=get_provider("scripted"), audit_log_path=audit_log_path)
@@ -621,8 +623,10 @@ def simulate_compare(report_path: str | None, audit_log_path: str | None) -> Non
     ollama_provider = get_provider("ollama", base_url=settings.ollama_url, model=settings.ollama_model)
     try:
         ollama_runs = run_all_scenarios(provider=ollama_provider, audit_log_path=audit_log_path)
-    except OllamaProviderError as exc:
+    except OllamaConnectionError as exc:
         console.print(f"[yellow]Ollama provider unavailable, comparing against scripted only: {exc}[/yellow]")
+    except OllamaProviderError as exc:
+        console.print(f"[yellow]Comparing against scripted only, Ollama provider error: {exc}[/yellow]")
     except InvestigationError as exc:
         console.print(f"[red]{exc}[/red]")
         raise SystemExit(1)

@@ -56,6 +56,10 @@ class OllamaProviderError(RuntimeError):
     """Raised when Ollama is unreachable or returns an unparseable decision."""
 
 
+class OllamaConnectionError(OllamaProviderError):
+    """Raised only when the Ollama server itself could not be reached."""
+
+
 class OllamaProvider(LLMProvider):
     """Decides the next step by asking a local Ollama model for JSON."""
 
@@ -98,7 +102,7 @@ class OllamaProvider(LLMProvider):
                 timeout=self.timeout,
             )
         except requests.RequestException as exc:
-            raise OllamaProviderError(f"Could not reach Ollama at {self.base_url}: {exc}") from exc
+            raise OllamaConnectionError(f"Could not reach Ollama at {self.base_url}: {exc}") from exc
 
         try:
             payload = response.json()
