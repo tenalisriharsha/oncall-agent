@@ -192,3 +192,71 @@ def test_simulate_compare_with_ollama_unknown_tool_name_fails_cleanly(monkeypatc
         "(like `demo` already does) instead of letting InvestigationError propagate "
         "uncaught as a raw traceback"
     )
+
+
+_UNKNOWN_ACTION_DECISION = json.dumps(
+    {
+        "action": "restart",
+        "rationale": "To investigate whether the issue is the root cause",
+        "hypothesis": {
+            "statement": "checkout-service is failing health checks",
+            "confidence": 0.4,
+            "evidence": [],
+        },
+        "proposed_fix": "restart the service",
+        "requires_approval": True,
+        "category": "High error rate on checkout-service",
+    }
+)
+
+
+def test_simulate_compare_with_reachable_ollama_malformed_decision_does_not_say_unavailable(monkeypatch):
+    """A reachable Ollama server whose output can't be parsed is not "unavailable".
+
+    Regression for issue #22: the server responded with HTTP 200 (reachable),
+    but the model's JSON used an action value ("restart") that isn't one of
+    the three LLMAction shapes the provider understands, so OllamaProvider
+    raises OllamaProviderError from _parse_response, not from the
+    connectivity branch in _generate. `simulate compare` caught every
+    OllamaProviderError identically and printed "Ollama provider unavailable,
+    comparing against scripted only: ...", which is false here: the server
+    was reachable and answered, the response just didn't parse. The CLI
+    must report the real parse/validation error without claiming the
+    provider is unavailable, while still falling back to scripted-only.
+    """
+    monkeypatch.setenv("COLUMNS", "200")
+    monkeypatch.setattr(
+        requests, "post", lambda *a, **k: _FakeOllamaResponse({"response": _UNKNOWN_ACTION_DECISION})
+    )
+    result = CliRunner().invoke(main, ["simulate", "compare"])
+    assert result.exit_code == 0
+    assert "scripted" in result.output.lower()
+    assert "unavailable" not in result.output.lower(), (
+        "the Ollama server responded (HTTP 200) and the model answered; a parse/"
+        "validation failure on that answer is not the same as the server being "
+        "unavailable, and the CLI must not claim it is"
+    )
+    assert "unknown action" in result.output.lower(), (
+        "the CLI should still surface the real error (that the model returned an "
+        "unknown action) even though it isn't phrased as an availability problem"
+    )
+
+
+def test_simulate_compare_still_reports_unavailable_when_ollama_is_unreachable(monkeypatch):
+    """Genuine connectivity failures must keep the existing "unavailable" wording.
+
+    Companion to the malformed-decision regression above: a real connection
+    failure (OllamaProviderError raised from the requests.RequestException
+    branch in _generate) must still produce the "unavailable" fallback
+    message unchanged.
+    """
+    monkeypatch.setenv("COLUMNS", "200")
+
+    def raise_connection_error(*args, **kwargs):
+        raise requests.ConnectionError("refused")
+
+    monkeypatch.setattr(requests, "post", raise_connection_error)
+    result = CliRunner().invoke(main, ["simulate", "compare"])
+    assert result.exit_code == 0
+    assert "scripted" in result.output.lower()
+    assert "unavailable" in result.output.lower()
