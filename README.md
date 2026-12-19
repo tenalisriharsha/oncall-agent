@@ -357,8 +357,11 @@ scores the optional local-model provider instead; `--report PATH`
 writes the same scorecard as a standalone Markdown document).
 `simulate compare` runs the suite against both the scripted policy and
 `OllamaProvider` and prints them side by side — or, if no Ollama server
-is reachable at the configured URL, prints a warning and falls back to
-the scripted policy alone rather than failing.
+is reachable at the configured URL, prints an "unavailable" warning and
+falls back to the scripted policy alone rather than failing. If the
+server is reachable but returns a decision the provider can't parse or
+validate, it prints that error instead (without claiming the provider
+is unavailable) and still falls back to the scripted policy alone.
 
 ## Testing
 
@@ -366,7 +369,7 @@ the scripted policy alone rather than failing.
 pytest -q --cov=oncall_agent
 ```
 
-225 tests, 99% statement coverage, no network access or API key
+227 tests, 99% statement coverage, no network access or API key
 required — this is also what CI runs. The real Prometheus/kubectl
 clients, the optional Ollama provider, and the Slack approval gate are
 all tested by mocking the HTTP/subprocess boundary, so the suite never
